@@ -1,4 +1,7 @@
 import { Response } from "express";
+import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import { prisma } from "../config/prisma";
 import { AuthRequest } from "../middlewares/auth";
 import {
@@ -11,6 +14,17 @@ import {
   calculateSlaTargetDate,
   generateComplaintId,
 } from "../services/routingService";
+
+const ATTACHMENT_SELECT = {
+  id: true,
+  complaintId: true,
+  filename: true,
+  originalName: true,
+  mimeType: true,
+  size: true,
+  url: true,
+  createdAt: true,
+} as const;
 
 export async function createComplaint(req: AuthRequest, res: Response) {
   try {
@@ -73,18 +87,26 @@ export async function createComplaint(req: AuthRequest, res: Response) {
       },
     });
 
-    // Handle uploaded file attachments if any
+    // Handle uploaded file attachments if any (stored in Supabase PostgreSQL)
     const files = req.files as Express.Multer.File[] | undefined;
     if (files && files.length > 0) {
       await prisma.attachment.createMany({
-        data: files.map((file) => ({
-          complaintId: newComplaint.id,
-          filename: file.filename,
-          originalName: file.originalname,
-          mimeType: file.mimetype,
-          size: file.size,
-          url: `/uploads/${file.filename}`,
-        })),
+        data: files.map((file) => {
+          const id = crypto.randomUUID();
+          const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+          const sanitizedName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, "_");
+          const filename = `${uniqueSuffix}-${sanitizedName}`;
+          return {
+            id,
+            complaintId: newComplaint.id,
+            filename,
+            originalName: file.originalname,
+            mimeType: file.mimetype,
+            size: file.size,
+            url: `/api/complaints/attachments/${id}`,
+            data: new Uint8Array(file.buffer),
+          };
+        }),
       });
     }
 
@@ -105,7 +127,10 @@ export async function createComplaint(req: AuthRequest, res: Response) {
       where: { id: newComplaint.id },
       include: {
         department: true,
-        attachments: true,
+        attachments: {
+          select: ATTACHMENT_SELECT,
+          orderBy: { createdAt: "asc" },
+        },
         timeline: true,
         assignedWorker: {
           include: { department: true },
@@ -194,7 +219,10 @@ export async function getAllComplaints(req: AuthRequest, res: Response) {
         assignedWorker: {
           include: { department: true },
         },
-        attachments: true,
+        attachments: {
+          select: ATTACHMENT_SELECT,
+          orderBy: { createdAt: "asc" },
+        },
         timeline: {
           orderBy: { createdAt: "asc" },
         },
@@ -241,7 +269,10 @@ export async function getComplaintById(req: AuthRequest, res: Response) {
         assignedWorker: {
           include: { department: true },
         },
-        attachments: true,
+        attachments: {
+          select: ATTACHMENT_SELECT,
+          orderBy: { createdAt: "asc" },
+        },
         timeline: {
           orderBy: { createdAt: "asc" },
         },
@@ -350,6 +381,11 @@ export async function updateComplaintStatus(req: AuthRequest, res: Response) {
         assignedWorker: {
           include: { department: true },
         },
+        attachments: {
+          select: ATTACHMENT_SELECT,
+          orderBy: { createdAt: "asc" },
+        },
+        feedback: true,
         timeline: { orderBy: { createdAt: "asc" } },
         user: {
           select: {
@@ -466,43 +502,73 @@ export async function addComplaintFeedback(req: AuthRequest, res: Response) {
     const { id } = req.params;
     const { rating, comment, isResolvedSatisfied } = req.body;
 
-    if (!rating || rating < 1 || rating > 5) {
+    const numericRating = Number(rating);
+    if (!Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) {
       res.status(400).json({ error: "Rating between 1 and 5 is required." });
       return;
     }
 
-    const existing = await prisma.complaint.findUnique({ where: { id } });
+    const existing = await prisma.complaint.findUnique({
+      where: { id },
+      include: { feedback: true },
+    });
     if (!existing) {
       res.status(404).json({ error: "Complaint not found." });
       return;
     }
 
+    const isResolved =
+      existing.status === "Resolved" || existing.status === "Closed";
+    if (!isResolved) {
+      res.status(400).json({
+        error: "Feedback can only be submitted after the complaint has been resolved.",
+      });
+      return;
+    }
+
+    if (
+      req.user &&
+      req.user.role === "citizen" &&
+      existing.userId &&
+      existing.userId !== req.user.id
+    ) {
+      res.status(403).json({
+        error: "You can only rate complaints that you submitted.",
+      });
+      return;
+    }
+
+    const cleanComment = comment ? String(comment).trim() : null;
+    const satisfied = isResolvedSatisfied ?? numericRating >= 3;
+    const isUpdate = Boolean(existing.feedback);
+
     const feedback = await prisma.feedback.upsert({
       where: { complaintId: id },
       update: {
-        rating,
-        comment: comment || null,
-        isResolvedSatisfied: isResolvedSatisfied ?? true,
+        rating: numericRating,
+        comment: cleanComment,
+        isResolvedSatisfied: satisfied,
       },
       create: {
         complaintId: id,
-        rating,
-        comment: comment || null,
-        isResolvedSatisfied: isResolvedSatisfied ?? true,
+        rating: numericRating,
+        comment: cleanComment,
+        isResolvedSatisfied: satisfied,
       },
     });
 
-    // Add timeline event
-    await prisma.timelineEvent.create({
-      data: {
-        complaintId: id,
-        title: "Citizen Feedback Received",
-        description: `Citizen rated resolution ${rating}/5 stars.`,
-        comment: comment || null,
-        author: req.user?.name || "Citizen",
-        step: 4,
-      },
-    });
+    if (!isUpdate) {
+      await prisma.timelineEvent.create({
+        data: {
+          complaintId: id,
+          title: "Citizen Feedback Received",
+          description: `Citizen rated resolution ${numericRating}/5 stars.`,
+          comment: cleanComment,
+          author: req.user?.name || "Citizen",
+          step: 4,
+        },
+      });
+    }
 
     invalidateAllOperationalCaches();
 
@@ -537,5 +603,52 @@ export async function deleteComplaint(req: AuthRequest, res: Response) {
   } catch (error) {
     console.error("deleteComplaint error:", error);
     res.status(500).json({ error: "Failed to delete complaint." });
+  }
+}
+
+export async function getComplaintAttachment(req: AuthRequest, res: Response) {
+  try {
+    const { id } = req.params;
+    const attachment = await prisma.attachment.findUnique({
+      where: { id },
+    });
+
+    if (!attachment) {
+      res.status(404).json({ error: "Attachment not found." });
+      return;
+    }
+
+    if (attachment.data) {
+      res.setHeader(
+        "Content-Type",
+        attachment.mimeType || "application/octet-stream"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `inline; filename="${encodeURIComponent(attachment.originalName || attachment.filename)}"`
+      );
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.send(Buffer.from(attachment.data));
+      return;
+    }
+
+    const uploadDir = path.resolve(
+      process.cwd(),
+      process.env.UPLOAD_DIR || "./uploads"
+    );
+    const diskPath = path.join(uploadDir, attachment.filename);
+    if (fs.existsSync(diskPath)) {
+      res.setHeader(
+        "Content-Type",
+        attachment.mimeType || "application/octet-stream"
+      );
+      res.sendFile(diskPath);
+      return;
+    }
+
+    res.status(404).json({ error: "Attachment binary content not found." });
+  } catch (error) {
+    console.error("getComplaintAttachment error:", error);
+    res.status(500).json({ error: "Failed to retrieve attachment." });
   }
 }

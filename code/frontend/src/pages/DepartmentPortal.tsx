@@ -1,7 +1,7 @@
 import DepartmentComplaintModal from "./DepartmentComplaintModal";
 import { useState, useEffect } from "react";
 import { useComplaint } from "../ComplaintContext";
-import { getCurrentUser, updateComplaintStatus, fetchAnalytics, type ApiCitizenSummary } from "../api";
+import { getCurrentUser, updateComplaintStatus, fetchAnalytics, type ApiAttachment, type ApiCitizenSummary, type ApiFeedback } from "../api";
 
 const PAGE_SIZE = 7;
 
@@ -31,6 +31,8 @@ type DepartmentComplaintItem = {
   iconBg: string;
   tagStyle: { background: string; color: string };
   citizen?: ApiCitizenSummary | null;
+  attachments?: ApiAttachment[];
+  feedback?: ApiFeedback | null;
 };
 
 function DepartmentPortal({
@@ -165,6 +167,8 @@ function DepartmentPortal({
         ? { background: "#fef3c7", color: "#b45309" }
         : { background: "#ffdad6", color: "#ba1a1a" },
       citizen: item.citizenDetails || null,
+      attachments: item.attachments || [],
+      feedback: item.feedback ?? null,
     };
   });
 

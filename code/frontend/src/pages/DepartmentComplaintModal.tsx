@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { fetchComplaintById, type ApiCitizenSummary } from "../api";
+import { fetchComplaintById, renderStarString, type ApiAttachment, type ApiCitizenSummary, type ApiFeedback } from "../api";
+import AttachmentGallery from "./AttachmentGallery";
 
 type Complaint = {
   id: string;
@@ -11,6 +12,8 @@ type Complaint = {
   status: string;
   icon: string;
   citizen?: ApiCitizenSummary | null;
+  attachments?: ApiAttachment[];
+  feedback?: ApiFeedback | null;
 };
 
 type DepartmentComplaintModalProps = {
@@ -27,28 +30,48 @@ function DepartmentComplaintModal({
   const [resolutionNote, setResolutionNote] = useState("");
   const [resolving, setResolving] = useState(false);
   const [error, setError] = useState("");
-  const [fetchedCitizen, setFetchedCitizen] = useState<{
+  const [fetchedDetails, setFetchedDetails] = useState<{
     complaintId: string;
-    user: ApiCitizenSummary;
+    user: ApiCitizenSummary | null;
+    attachments: ApiAttachment[];
+    feedback: ApiFeedback | null;
   } | null>(null);
 
   useEffect(() => {
-    if (!complaint.citizen && complaint.id) {
+    if ((!complaint.citizen || !complaint.attachments || complaint.feedback === undefined) && complaint.id) {
       let mounted = true;
       fetchComplaintById(complaint.id).then((data) => {
-        if (mounted && data?.user) {
-          setFetchedCitizen({ complaintId: complaint.id, user: data.user });
+        if (mounted && data) {
+          setFetchedDetails({
+            complaintId: complaint.id,
+            user: data.user ?? null,
+            attachments: data.attachments ?? [],
+            feedback: data.feedback ?? null,
+          });
         }
       });
       return () => {
         mounted = false;
       };
     }
-  }, [complaint.id, complaint.citizen]);
+  }, [complaint.id, complaint.citizen, complaint.attachments, complaint.feedback]);
 
   const citizen =
     complaint.citizen ||
-    (fetchedCitizen?.complaintId === complaint.id ? fetchedCitizen.user : null);
+    (fetchedDetails?.complaintId === complaint.id ? fetchedDetails.user : null);
+
+  const attachments =
+    fetchedDetails?.complaintId === complaint.id &&
+    fetchedDetails.attachments.length > 0
+      ? fetchedDetails.attachments
+      : complaint.attachments || [];
+
+  const feedback =
+    (fetchedDetails?.complaintId === complaint.id
+      ? fetchedDetails.feedback
+      : null) ||
+    complaint.feedback ||
+    null;
 
   const isResolved =
     complaint.status === "Resolved" || complaint.status === "Closed";
@@ -227,6 +250,51 @@ function DepartmentComplaintModal({
               </p>
             )}
           </div>
+
+          <div
+            className="department-detail-item"
+            style={{
+              marginTop: 12,
+              background: "var(--blue-50)",
+              borderColor: "var(--border)",
+            }}
+          >
+            <span className="small text-muted" style={{ fontWeight: 700, display: "block", marginBottom: 8 }}>
+              ATTACHED EVIDENCE ({attachments.length})
+            </span>
+            <AttachmentGallery attachments={attachments} />
+          </div>
+
+          {isResolved && feedback && (
+            <div
+              className="department-detail-item"
+              style={{
+                marginTop: 12,
+                background: "rgba(97, 177, 95, 0.09)",
+                borderColor: "rgba(97, 177, 95, 0.35)",
+              }}
+            >
+              <span className="small" style={{ fontWeight: 700, color: "#2e7d32" }}>
+                CITIZEN FEEDBACK RATING
+              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                <span style={{ color: "#d97706", fontSize: 18 }}>
+                  {renderStarString(feedback.rating)}
+                </span>
+                <strong style={{ color: "var(--navy)" }}>
+                  {feedback.rating}/5
+                </strong>
+                <span className="small text-body">
+                  • {feedback.isResolvedSatisfied ? "Satisfied with resolution" : "Requested follow-up"}
+                </span>
+              </div>
+              {feedback.comment && (
+                <p className="small text-body" style={{ margin: "6px 0 0" }}>
+                  “{feedback.comment}”
+                </p>
+              )}
+            </div>
+          )}
 
           <div style={{ marginTop: 16 }}>
             <h3 style={{ marginTop: 0 }}>Complaint Activity</h3>

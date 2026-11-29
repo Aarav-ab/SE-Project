@@ -8,6 +8,7 @@ const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const ACCEPTED_TYPES = [
   "image/jpeg",
   "image/png",
+  "image/webp",
   "video/mp4",
   "audio/webm",
   "audio/mp3",
@@ -323,7 +324,7 @@ function ComplaintStep1({
               ref={inputRef}
               className="complaint-file-input"
               type="file"
-              accept="image/jpeg,image/png,video/mp4"
+              accept="image/jpeg,image/png,image/webp,video/mp4"
               multiple
               onChange={handleFileChange}
             />

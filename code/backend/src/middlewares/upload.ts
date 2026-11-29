@@ -1,24 +1,6 @@
 import multer from "multer";
-import path from "path";
-import fs from "fs";
 
-const uploadDir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || "./uploads");
-
-// Ensure upload directory exists
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, uploadDir);
-  },
-  filename: (_req, file, cb) => {
-    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-    const sanitizedName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, "_");
-    cb(null, `${uniqueSuffix}-${sanitizedName}`);
-  },
-});
+const storage = multer.memoryStorage();
 
 const fileFilter = (
   _req: any,
@@ -27,15 +9,29 @@ const fileFilter = (
 ) => {
   const allowedMimeTypes = [
     "image/jpeg",
+    "image/jpg",
     "image/png",
     "image/webp",
     "video/mp4",
+    "video/webm",
+    "audio/webm",
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/wav",
+    "audio/ogg",
+    "audio/mp4",
+    "audio/m4a",
+    "audio/x-m4a",
   ];
 
   if (allowedMimeTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error("Unsupported file format. Please upload JPG, PNG, WEBP, or MP4 files."));
+    cb(
+      new Error(
+        "Unsupported file format. Please upload JPG, PNG, WEBP, MP4, or audio files."
+      )
+    );
   }
 };
 
