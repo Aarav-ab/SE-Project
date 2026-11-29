@@ -15,7 +15,17 @@ function getFrontendUrl(): string {
   )
     .trim()
     .replace(/\/+$/, "");
-  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  let withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const parsed = new URL(withProtocol);
+    if (!parsed.hostname.includes(".") && parsed.hostname !== "localhost") {
+      parsed.hostname = `${parsed.hostname}.onrender.com`;
+      withProtocol = parsed.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    // ignore URL parse error and keep normalized string
+  }
+  return withProtocol;
 }
 
 function getGoogleCallbackUrl(): string | undefined {

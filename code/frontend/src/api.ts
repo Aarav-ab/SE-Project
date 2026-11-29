@@ -3,7 +3,16 @@
 function normalizeApiBaseUrl(raw?: string): string {
   const value = (raw || "").trim().replace(/\/+$/, "");
   if (!value) return "http://localhost:3001/api";
-  const withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  let withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  try {
+    const parsed = new URL(withProtocol);
+    if (!parsed.hostname.includes(".") && parsed.hostname !== "localhost") {
+      parsed.hostname = `${parsed.hostname}.onrender.com`;
+      withProtocol = parsed.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    // ignore URL parse error and keep normalized string
+  }
   return /\/api$/i.test(withProtocol) ? withProtocol : `${withProtocol}/api`;
 }
 
