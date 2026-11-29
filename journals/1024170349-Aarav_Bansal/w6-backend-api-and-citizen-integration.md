@@ -17,7 +17,7 @@ Transitioning NagrikConnect from a static prototype into a full-stack applicatio
 - Created `src/services/routingService.ts` for automated department recommendation, priority inference, SLA deadline calculation (`24h` Urgent, `48h` Medium, `72h` Low), and complaint ID generation (`GRV-YYYY-WXX-XXXX`).
 - Built complaint, worker, analytics, and civic controllers/routes (`complaintController.ts`, `workerController.ts`, `analyticsController.ts`, `civicController.ts`).
 - Created `code/frontend/src/api.ts` and updated `ComplaintContext.tsx`, `Login.tsx`, `CitizenPortal.tsx`, `ComplaintStep3.tsx`, `ComplaintsLog.tsx`, and `ComplaintTimelineModal.tsx` so citizens could log in, submit complaints with attachments, view live status timelines, and submit feedback.
-- Documented local setup and demo credentials in the root `README.md` and `code/backend/README.md`.
+- Documented local setup and demo credentials in the root `README.md`.
 
 ## Key Observation
 
