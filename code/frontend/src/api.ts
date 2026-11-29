@@ -1,6 +1,13 @@
 // NagrikConnect API Client
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3001/api";
+function normalizeApiBaseUrl(raw?: string): string {
+  const value = (raw || "").trim().replace(/\/+$/, "");
+  if (!value) return "http://localhost:3001/api";
+  const withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  return /\/api$/i.test(withProtocol) ? withProtocol : `${withProtocol}/api`;
+}
+
+const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);
 export const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
 
 export function resolveAttachmentUrl(url: string): string {

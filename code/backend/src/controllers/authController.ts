@@ -8,17 +8,30 @@ import { generateToken, getJwtSecret, AuthRequest } from "../middlewares/auth";
 import { invalidateAllOperationalCaches } from "../config/cache";
 
 function getFrontendUrl(): string {
-  return (
+  const raw = (
     process.env.FRONTEND_URL ||
     process.env.CORS_ORIGIN ||
     "http://localhost:5173"
-  ).replace(/\/$/, "");
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+}
+
+function getGoogleCallbackUrl(): string | undefined {
+  if (process.env.GOOGLE_CALLBACK_URL) {
+    return process.env.GOOGLE_CALLBACK_URL.trim();
+  }
+  if (process.env.RENDER_EXTERNAL_URL) {
+    return `${process.env.RENDER_EXTERNAL_URL.replace(/\/+$/, "")}/api/auth/google/callback`;
+  }
+  return undefined;
 }
 
 function getGoogleOAuthClient(): OAuth2Client | null {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const callbackUrl = process.env.GOOGLE_CALLBACK_URL;
+  const callbackUrl = getGoogleCallbackUrl();
   if (!clientId || !clientSecret || !callbackUrl) {
     return null;
   }
