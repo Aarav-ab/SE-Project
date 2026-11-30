@@ -1,0 +1,414 @@
+\documentclass{tietreport}
+
+% Figures and tables\n\usepackage{float}\n\usepackage{caption}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+% Bibliography configuration (references.bib is included with this source)
+\usepackage[
+  date=year,
+  style=alphabetic,
+  backend=biber,
+  sorting=nty,
+  maxnames=5,
+  minnames=3,
+  maxalphanames=4,
+  minalphanames=3,
+  backref=true,
+  doi=false,
+  isbn=false,
+  url=false,
+  eprint=false
+]{biblatex}
+\addbibresource{references.bib}
+
+% ==================================================
+% PROJECT DETAILS
+% Project and team details supplied by the project group.
+% ==================================================
+
+\TitlePageHeader{UCS503 - Software Engineering}
+\ProjectTitle{NagrikConnect}
+\ProjectSubTitle{A Smart Civic Information and Grievance Platform}
+
+\author{%
+  \texttt{1024170349} Aarav Bansal \\
+  \texttt{1024170381} Pushkar Sheokand \\
+  \texttt{1024170383} Tarun Chaudhary%
+}
+
+\TitlePageSubText{BE Third Year, COP}
+\AdvisorName{Dr. Paramveer Sidhu}
+\TitlePageFooterText{{%
+  \large End-Semester Final Report \\[0.2cm]
+  \bfseries Computer Science and Engineering Department%
+} \\[0.15cm]
+Thapar Institute of Engineering and Technology, Patiala%
+}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+% ==================================================
+\chapter{Introduction}
+% ==================================================
+
+\section{Background and Context}
+
+Urban residents regularly encounter civic issues such as damaged roads, overflowing waste bins, broken streetlights, water leakage, and sanitation problems. Reporting these issues can involve identifying the appropriate authority, providing sufficient details, and finding out whether action has been taken. When reporting channels are fragmented, complaints may be difficult to track and citizens may have limited visibility into their progress.
+
+NagrikConnect is proposed as a web-based civic complaint management system intended to make the reporting and tracking process more structured. It provides a common interface through which citizens can submit civic complaints and review their status. A complaint record is designed to hold the issue description, location information where provided, submission timestamp, optional supporting media, and status updates. Automated assistance is also considered for suggesting a complaint category, responsible department, and priority.
+
+NagrikConnect has evolved into a web-based civic grievance platform with citizen-facing complaint submission and tracking, administrative complaint management, field-worker coordination, department analytics, schedule advisories, and persistent database integration. The system combines a structured workflow with transparent, rule-based routing assistance.
+
+\subsection{Problem Statement}
+
+Citizens may not know which department should receive a particular civic complaint, and manually submitted reports can omit useful details such as a precise location or supporting evidence. The absence of a simple status-tracking interface can also make follow-up inconvenient. NagrikConnect addresses the need for a unified web interface for lodging, organizing, and tracking civic complaints, with automated classification and routing support as intended capabilities.
+
+\section{Project Objectives}
+
+The primary objectives of the NagrikConnect prototype are:
+
+\begin{enumerate}[label=\arabic*.]
+  \item \textbf{Citizen-facing interface:} Design a web interface that supports account access and complaint submission.
+  \item \textbf{Structured complaint records:} Capture the complaint description, submission date and time, and location information where permission is granted.
+  \item \textbf{Evidence support:} Allow optional image, audio, or video evidence where this functionality is implemented and tested.
+  \item \textbf{Status visibility:} Provide a citizen-facing view of the current status of submitted complaints.
+  \item \textbf{Assisted routing:} Explore automated prediction of complaint category, responsible department, and priority from the submitted description.
+  \item \textbf{Modular design:} Establish a foundation that can later support administrative workflows, notifications, analytics, and deployment.
+\end{enumerate}
+
+These objectives are reflected in the implemented prototype. The platform supports a citizen workflow, administrative management tools, persistent records, and routing and priority suggestions based on deterministic rules.
+
+\section{Project Scope}
+
+The completed prototype covers account access and profile management, complaint submission with media and location information, complaint tracking, administrative processing, field-worker management, department-level analytics, and schedule advisories. The project does not claim integration with live municipal infrastructure, a trained machine-learning classifier, or production-scale security and performance validation.
+
+% ==================================================
+\chapter{Methodology and Design}
+% ==================================================
+
+\section{System Architecture}
+
+NagrikConnect is implemented as a layered web application comprising a React frontend, an Express API backend, a PostgreSQL database hosted on Supabase, and a routing service. Prisma ORM provides database access. Separating these responsibilities supports modular development and maintainability.
+
+\subsection{High-Level Design}
+
+The frontend provides the citizen portal and administrative interfaces. The backend validates requests, enforces authentication and authorization, applies business logic, manages uploads and complaint records, and exposes REST endpoints. PostgreSQL stores users, complaints, departments, field workers, attachments, timeline events, feedback records, and announcements. The routing service uses explicit category mapping and keyword matching to recommend a department and infer priority; it is not a trained machine-learning model.
+
+The intended complaint flow is as follows:
+
+\begin{enumerate}[label=\arabic*.]
+  \item A citizen registers or signs in using the authentication interface.
+  \item The citizen supplies evidence, location information, complaint category, description, and priority through the three-step complaint workflow.
+  \item The frontend submits the complaint to the backend, which validates and processes the request.
+  \item The routing service uses category mapping and keyword matching to recommend the responsible department and infer priority where applicable.
+  \item The complaint and associated records are persisted in PostgreSQL through Prisma.
+  \item Citizens can review their complaint list and timeline. Administrative users can review complaints, assign field workers, update statuses, and record resolution remarks.
+  \item Field-worker records, department analytics, and schedule advisories are managed through administrative interfaces.
+\end{enumerate}
+
+\subsection{Technical Stack}
+
+The implemented stack consists of the following technologies:
+
+\begin{itemize}
+  \item \textbf{Frontend:} React 19 with TypeScript, Vite, custom CSS, Leaflet and React-Leaflet for maps.
+  \item \textbf{Mapping and geolocation:} Leaflet, OpenStreetMap Nominatim reverse geocoding, and the browser Geolocation API.
+  \item \textbf{Backend:} Node.js, Express.js 4, and TypeScript.
+  \item \textbf{Database:} PostgreSQL hosted on Supabase, accessed through Prisma ORM.
+  \item \textbf{Authentication:} Google authorization along with JWT-based authentication and bcryptjs password hashing.
+  \item \textbf{Uploads:} Multer multipart file handling; the configured upload limit is up to five files and 25 MB per file.
+  \item \textbf{Browser media:} MediaRecorder API for voice-note capture.
+  \item \textbf{Routing assistance:} Deterministic category mapping, keyword matching, severity-keyword priority inference, and SLA target calculation.
+  \item \textbf{Development tools:} Git/GitHub, Visual Studio Code, TypeScript tooling, ESLint, Vite, and the Supabase dashboard.
+\end{itemize}
+
+\section{Implementation Details}
+
+\subsection{Citizen Access and Complaint Submission}
+
+Registration includes email validation, password-strength checks, and residential/contact details. Login supports citizen and administrative roles and issues JWTs; sessions are restored across page refreshes through token persistence and server-side verification. Profile editing and password-change interfaces are also available.
+
+The complaint filing process is organized into three steps. The first step supports drag-and-drop media and browser audio recording. The second step provides an interactive map, GPS auto-detection, click-to-pin location selection, reverse geocoding, and address/PIN validation. The third step allows category, description, and priority selection, submits the complaint, and displays a confirmation with a generated ticket identifier.
+
+\subsection{Complaint Classification and Routing}
+
+The proposed classification feature analyzes complaint descriptions and predicts a category such as roads, sanitation, street lighting, or water supply. A category-to-department mapping can then suggest the responsible department. Priority may be assigned through a transparent rule-based method or a separately trained model; the chosen approach must be documented accurately.
+
+The reliability of classification depends on the quality and coverage of labelled examples. A suitable implementation should provide a fallback when the model is unavailable or uncertain and allow an authorized human reviewer to correct its prediction. No classification accuracy is claimed in this report because no measured evaluation results were provided.
+
+\subsection{Location, Attachments, and Timestamps}
+
+The complaint-location step uses an interactive Leaflet map, browser geolocation, click-to-pin selection, and OpenStreetMap Nominatim reverse geocoding. Location fields include address, PIN code, landmark, and coordinates where supplied. The complaint workflow supports photo/video uploads and in-browser voice-note recording. The current upload filter supports selected image formats and MP4 video; recorded audio may not pass the server upload filter and is therefore a known limitation.
+
+\subsection{Complaint Status Tracking}
+
+Complaints are assigned generated ticket identifiers and tracked using statuses including Pending Dispatch, Assigned, In Progress, Resolved, and Closed. The citizen complaint log offers filters and a timeline with staff comments and assigned-worker details. Citizens can view their complaint totals and status categories. Administrative users can search and filter complaints, review citizen details, assign crews, and mark complaints resolved with remarks.
+
+\subsection{Citizen Portal and Complaint Tracking}
+
+The Citizen Hub provides complaint counters, service shortcuts, ward helpline information, and schedule advisories. The complaint log supports status-based filtering and complaint timeline viewing, including staff comments and assigned staff information. Account settings include profile editing and password-change functionality.
+
+\subsection{Administrative and Department Portal}
+
+The administrative portal provides complaint management with KPI summaries, search, filters, pagination, citizen details, crew-dispatch workflow, and resolution remarks. The Field Workers and Crews interface manages staff profiles, availability, on-duty/off-duty status, workload assignment, and monthly ticket-resolution information. The schedule manager supports creating, editing, activating/deactivating, and deleting citizen-facing advisories.
+
+\subsection{Department Analytics}
+
+The analytics dashboard supports time-range selection and displays resolution rate, SLA compliance, turnaround-time buckets, department distribution, crew utilization, top reported locality, and peak reporting period. The analytics are generated from application records; the report does not claim externally validated operational performance.
+
+\subsection{Backend API Design}
+
+The backend exposes REST endpoints organized by functional area. Representative route groups are listed in Table~\ref{tab:api-routes}.
+
+\begin{longtable}{|p{0.27\textwidth}|p{0.65\textwidth}|}
+\hline
+\textbf{Route group} & \textbf{Operations} \\ \hline
+Health & \texttt{GET /api/health} \\ \hline
+Authentication & Registration, login, current-user verification, profile update, password change and verification \\ \hline
+Complaints & Create, retrieve/filter, retrieve by ID, update status, assign, feedback submission, and deletion \\ \hline
+Workers & List, create, update, status change, and free/availability operations \\ \hline
+Analytics & Retrieve analytics using time-range filters \\ \hline
+Civic services & Ward and department information, suggestion endpoint, announcement retrieval and administrative announcement CRUD \\ \hline
+\caption{Overview of backend API route groups}\label{tab:api-routes}
+\end{longtable}
+
+\subsection{Database Design}
+
+The system uses PostgreSQL hosted on Supabase with Prisma ORM. The database schema contains eight principal entities: User, Department, FieldWorker, Complaint, Attachment, TimelineEvent, Feedback, and Announcement. Figure~\ref{fig:erd} presents the schema supplied for the final report. Complaints connect to citizens, departments, and assigned field workers; complaint-related attachments, timeline events, and feedback are associated with complaint records. Field workers are associated with departments, while announcements are stored for the Citizen Hub.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/database_erd.jpg}
+\caption{NagrikConnect database entity-relationship schema}
+\label{fig:erd}
+\end{figure}
+
+\section{Data and Privacy Considerations}
+
+Complaint descriptions, location coordinates, account details, and attachments may contain personal or sensitive information. The application should collect only the information needed to handle a complaint, request permission before accessing location, restrict access to complaint records, validate uploads, and avoid placing credentials or secrets in source control. A deployed version would additionally require secure transport, robust authentication, backup and retention policies, and a review of applicable privacy requirements.
+
+% ==================================================
+\chapter{Results and Evaluation}
+
+\section{Implemented Functionality}
+
+The implementation progressed beyond the initial citizen-flow prototype and now includes persistent storage, citizen account management, complaint filing and tracking, administrative complaint processing, field-worker management, analytics, and schedule-advisory management. Table~\ref{tab:features} summarizes the principal implemented components.
+
+\begin{longtable}{|p{0.33\textwidth}|p{0.57\textwidth}|}
+\hline
+\textbf{Feature} & \textbf{Implementation summary} \\ \hline
+Registration and login & Citizen/admin access, validation, JWT sessions, password hashing \\ \hline
+Profile management & Profile editing and password change \\ \hline
+Complaint filing & Three-step workflow with category, description, priority and ticket confirmation \\ \hline
+Evidence & Photo/video upload and browser voice-note capture (audio upload filter limitation noted) \\ \hline
+Location & Map, GPS, pin selection, reverse geocoding and address validation \\ \hline
+Complaint tracking & Complaint list, filters, timeline, staff comments and assigned staff details \\ \hline
+Department portal & Complaint search, filters, KPI cards, complaint details and resolution remarks \\ \hline
+Field-worker management & Staff roster, workload assignment, editing and availability status \\ \hline
+Analytics & Resolution, SLA, department, locality and workforce metrics \\ \hline
+Schedule manager & Create, edit, activate/deactivate and delete citizen-facing advisories \\ \hline
+Database & Supabase PostgreSQL with Prisma ORM and eight principal entities \\ \hline
+\caption{Summary of implemented features}\label{tab:features}
+\end{longtable}
+
+\section{Application Screenshots}
+
+The screenshots below document the application interfaces and workflow. They are included as visual evidence of the prototype interface; they do not by themselves constitute a formal usability or performance study.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/screenshot_01.jpg}
+\caption{Citizen login interface}
+\label{fig:login}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_02.jpg}
+\caption{Citizen Hub dashboard}
+\label{fig:citizenhub}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_03.jpg}
+\caption{Complaint filing workflow: evidence upload}
+\label{fig:complaint-upload}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_04.jpg}
+\caption{Complaint filing workflow: map and location selection}
+\label{fig:location-map}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_05.jpg}
+\caption{Complaint filing workflow: location details}
+\label{fig:location-details}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_06.jpg}
+\caption{Complaint filing workflow: category, description and priority}
+\label{fig:complaint-details}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/screenshot_07.jpg}
+\caption{Complaint submission confirmation and generated ticket}
+\label{fig:confirmation}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_08.jpg}
+\caption{Citizen complaint log and tracking interface}
+\label{fig:complaint-log}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_09.jpg}
+\caption{Department portal: complaint overview}
+\label{fig:department-portal}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_11.jpg}
+\caption{Complaint details and timeline in the department interface}
+\label{fig:department-timeline}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_10.jpg}
+\caption{Field-worker and crew management}
+\label{fig:fieldworkers}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_13.jpg}
+\caption{Department analytics showing populated performance summaries}
+\label{fig:analytics}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/screenshot_14.jpg}
+\caption{Citizen Hub schedule and advisory management}
+\label{fig:schedule}
+\end{figure}
+
+\section{Testing and Verification}
+
+Development verification was reported as manual workflow checks together with TypeScript/build checks and ESLint. No dedicated automated test suite such as Jest or Playwright was reported. Formal load testing, security testing, and statistically meaningful usability testing were not performed or supplied for this report.
+
+\subsection{Functional Test Cases}
+
+The following test cases are proposed as a report-ready testing record. The team should confirm each observed outcome against its own demonstration before final submission; the expected result is not automatically a verified result.
+
+\begin{longtable}{|p{0.08\textwidth}|p{0.32\textwidth}|p{0.37\textwidth}|p{0.12\textwidth}|}
+\hline
+\textbf{ID} & \textbf{Test case} & \textbf{Expected result} & \textbf{Result} \\ \hline
+TC-01 & Register a citizen account with valid details & Account is created and can be used for login & Confirm \\ \hline
+TC-02 & Login using valid credentials & User is authenticated and portal opens & Confirm \\ \hline
+TC-03 & Submit a complaint with valid details & Complaint record is created and ticket confirmation appears & Confirm \\ \hline
+TC-04 & Submit complaint with location information & Address/location details are saved with complaint & Confirm \\ \hline
+TC-05 & Attach supported media to a complaint & Attachment is accepted and linked to the complaint & Confirm \\ \hline
+TC-06 & Open the citizen complaint log & Citizen can view and filter their complaints & Confirm \\ \hline
+TC-07 & View complaint timeline & Timeline/status details are displayed & Confirm \\ \hline
+TC-08 & Assign complaint to a field worker & Assignment is reflected in the complaint record & Confirm \\ \hline
+TC-09 & Update complaint status and resolution remarks & Status and remarks are reflected in the complaint workflow & Confirm \\ \hline
+TC-10 & Manage field-worker availability & Worker status is updated in the management interface & Confirm \\ \hline
+TC-11 & View department analytics & Dashboard displays metrics for selected range & Confirm \\ \hline
+TC-12 & Manage Citizen Hub advisories & Advisory changes are reflected in the Citizen Hub & Confirm \\ \hline
+\caption{Functional test cases to verify during final demonstration}\label{tab:testcases}
+\end{longtable}
+
+\section{Routing and Priority Logic}
+
+Routing assistance is implemented using rule-based logic and keyword matching. Explicit category selection is checked first and mapped to the corresponding department. Keyword fallback covers electrical, sanitation, water/drainage, and road-related issues. The system also infers urgency using severity keywords and sets a target completion time according to the selected/inferred priority. The implementation uses the following target durations:
+
+\begin{itemize}
+\item Urgent: 24 hours
+\item Medium: 48 hours
+\item Low: 72 hours
+\end{itemize}
+
+These values are application-defined service targets and should not be interpreted as measured municipal service performance.
+
+\section{Limitations}
+
+The current prototype has several known limitations:
+
+\begin{enumerate}
+\item \textbf{No trained ML model:} Routing is deterministic and keyword-based; performance against labelled data has not been measured.
+\item \textbf{Feedback interface:} Backend feedback functionality exists, but the citizen-facing feedback form/modal was not reported as implemented.
+\item \textbf{Audio upload compatibility:} The browser records audio in WebM, but the backend upload filter currently accepts selected image types and MP4 video. Audio recording and server-side acceptance are therefore not fully integrated.
+\item \textbf{Automated testing:} No automated test suite was reported; checks are primarily manual plus build/type and lint validation.
+\item \textbf{Ward data:} A dedicated multi-ward dataset/table is not currently populated; ward retrieval returns an empty result in the reported implementation.
+\item \textbf{Operational validation:} The prototype has not been evaluated through integration with municipal authorities or representative real-world service data.
+\end{enumerate}
+
+\section{Discussion}
+
+The implemented prototype demonstrates an end-to-end digital workflow for citizen complaint reporting and departmental handling, supported by persistent storage and multiple administrative functions. The citizen interfaces centralize complaint filing and tracking, while the department portal provides tools for reviewing reports, assigning personnel, and monitoring metrics. The rule-based routing service offers transparent initial assistance but remains limited by keyword coverage and the absence of data-driven validation. The project should therefore be viewed as a functional prototype rather than a production-ready civic infrastructure system.
+
+\chapter{Conclusion}
+
+\section{Summary of Work}
+
+NagrikConnect was developed as a web-based civic information and grievance platform with a citizen portal and administrative portal. The system supports registration and authentication, profile management, a multi-step complaint submission workflow, location selection and reverse geocoding, supporting media, complaint tracking, timeline updates, field-worker management, department analytics, and schedule advisories. PostgreSQL persistence is provided through Supabase and Prisma ORM.
+
+\section{Key Outcomes}
+
+The main outcomes of the project include:
+
+\begin{itemize}
+\item A structured citizen complaint submission and tracking experience.
+\item Persistent data storage for users, complaints, departments, workers, attachments, timeline events, feedback, and announcements.
+\item An administrative portal for complaint review, assignment, status updates, and resolution remarks.
+\item Field-worker management and workload-related tools.
+\item Department analytics and a schedule/advisory manager.
+\item A transparent rule-based routing and priority assistance service.
+\end{itemize}
+
+\section{Limitations}
+
+The system remains a prototype. Its routing logic is not a trained machine-learning model and has not been evaluated against a labelled benchmark. Audio upload acceptance, a citizen feedback interface, automated tests, populated ward records, and formal performance/security validation remain areas for improvement.
+
+\section{Future Work}
+
+Future development could focus on:
+
+\begin{enumerate}
+\item Training and evaluating a classification model on representative, appropriately labelled civic complaints, while retaining human review.
+\item Completing end-to-end voice-note upload support and exposing citizen feedback functionality.
+\item Adding automated unit, integration, and end-to-end tests.
+\item Populating and maintaining structured ward data and department service information.
+\item Conducting usability, security, accessibility, and performance testing.
+\item Exploring notifications, duplicate-complaint detection, and integration with official municipal systems, subject to permissions and requirements.
+\end{enumerate}
+
+\section{Final Remarks}
+
+NagrikConnect brings complaint reporting, tracking, departmental processing, workforce management, and analytics together in a single prototype. The implementation provides a foundation for further development; real-world deployment would require additional validation, operational coordination, security review, accessibility testing, and integration with authorized civic-service systems.
+
+\printbibliography[heading=bibintoc]
+
+\end{document}
