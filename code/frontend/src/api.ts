@@ -1,6 +1,40 @@
 // NagrikConnect API Client
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+function normalizeApiBaseUrl(raw?: string): string {
+  const value = (raw || "").trim().replace(/\/+$/, "");
+  if (!value) return "http://localhost:3001/api";
+  let withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+  try {
+    const parsed = new URL(withProtocol);
+    if (!parsed.hostname.includes(".") && parsed.hostname !== "localhost") {
+      parsed.hostname = `${parsed.hostname}.onrender.com`;
+      withProtocol = parsed.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    // ignore URL parse error and keep normalized string
+  }
+  return /\/api$/i.test(withProtocol) ? withProtocol : `${withProtocol}/api`;
+}
+
+const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);
+export const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
+
+export function resolveAttachmentUrl(url: string): string {
+  if (!url) return "";
+  if (/^https?:\/\//i.test(url) || url.startsWith("data:") || url.startsWith("blob:")) {
+    return url;
+  }
+  return `${API_ORIGIN}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+export function renderStarString(rating: number): string {
+  const clamped = Math.max(0, Math.min(5, Math.round(rating)));
+  return "★".repeat(clamped) + "☆".repeat(5 - clamped);
+}
+
+export function getGoogleLoginUrl(role: "citizen" | "admin" = "citizen"): string {
+  return `${API_BASE_URL}/auth/google?role=${encodeURIComponent(role)}`;
+}
 
 export interface ApiUser {
   id: string;
@@ -14,6 +48,7 @@ export interface ApiUser {
   city?: string;
   state?: string;
   pincode?: string;
+  avatarUrl?: string | null;
   ward?: {
     id: string;
     name: string;
@@ -39,6 +74,15 @@ export interface ApiAttachment {
   mimeType: string;
   size: number;
   url: string;
+}
+
+export interface ApiFeedback {
+  id: string;
+  complaintId: string;
+  rating: number;
+  comment?: string | null;
+  isResolvedSatisfied: boolean;
+  createdAt: string;
 }
 
 export interface ApiFieldWorker {
@@ -131,6 +175,7 @@ export interface ApiComplaint {
   userId?: string | null;
   attachments?: ApiAttachment[];
   timeline?: ApiTimelineEvent[];
+  feedback?: ApiFeedback | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -288,7 +333,7 @@ export async function loginUser(role: "citizen" | "admin", email?: string, passw
     return data;
   } catch (err: unknown) {
     if (err instanceof TypeError && err.message?.includes("fetch")) {
-      throw new Error("Cannot connect to backend server. Please ensure the backend is running on port 5000 (cd code/backend && npm start).", { cause: err });
+      throw new Error("Cannot connect to backend server. Please ensure the backend is running on port 3001 (cd code/backend && npm run dev).", { cause: err });
     }
     throw err;
   }
@@ -338,7 +383,7 @@ export async function registerUser(data: {
     return result;
   } catch (err: unknown) {
     if (err instanceof TypeError && err.message?.includes("fetch")) {
-      throw new Error("Cannot connect to backend server. Please ensure the backend is running on port 5000 (cd code/backend && npm start).", { cause: err });
+      throw new Error("Cannot connect to backend server. Please ensure the backend is running on port 3001 (cd code/backend && npm run dev).", { cause: err });
     }
     throw err;
   }
@@ -564,6 +609,29 @@ export async function assignComplaintWorker(
     console.warn(`Could not assign worker for complaint ${id}:`, err);
     return null;
   }
+}
+
+export async function submitComplaintFeedbackApi(
+  id: string,
+  payload: {
+    rating: number;
+    comment?: string;
+    isResolvedSatisfied?: boolean;
+  }
+): Promise<ApiFeedback> {
+  const response = await fetch(
+    `${API_BASE_URL}/complaints/${encodeURIComponent(id)}/feedback`,
+    {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    }
+  );
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || "Failed to submit feedback.");
+  }
+  return data.feedback;
 }
 
 export async function fetchFieldWorkers(): Promise<ApiFieldWorker[]> {

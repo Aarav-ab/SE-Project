@@ -17,6 +17,7 @@ import {
   getAuthToken,
   getCurrentUser,
   removeAuthToken,
+  setAuthToken,
 } from "./api";
 import { useComplaint } from "./ComplaintContext";
 
@@ -39,6 +40,10 @@ function getInitialSession(): {
   step: number;
 } {
   try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("authError") || params.get("googleToken")) {
+      return { role: null, page: "login", step: 1 };
+    }
     const token = getAuthToken();
     const user = getCurrentUser();
     if (!token || !user) {
@@ -82,6 +87,20 @@ function App() {
   );
   const [preFilledEmail, setPreFilledEmail] = useState("");
   const [authSuccessMsg, setAuthSuccessMsg] = useState("");
+  const [authErrorMsg, setAuthErrorMsg] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("authError") || "";
+  });
+  const [isGoogleRedirect] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("googleToken");
+    if (token) {
+      setAuthToken(token);
+      return true;
+    }
+    return false;
+  });
+  const [googleSigningIn, setGoogleSigningIn] = useState(isGoogleRedirect);
   const [crewAssignments, setCrewAssignments] = useState<
     Record<string, string>
   >(() => {
@@ -143,6 +162,44 @@ function App() {
   }, [currentPage, currentStep]);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const googleToken = params.get("googleToken");
+    const authError = params.get("authError");
+
+    if (authError || googleToken) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    if (authError) {
+      return;
+    }
+
+    if (isGoogleRedirect) {
+      let mounted = true;
+      fetchMeApi().then(({ user }) => {
+        if (!mounted) return;
+        setGoogleSigningIn(false);
+        if (user) {
+          syncUserSession();
+          void refreshComplaints();
+          const role: "citizen" | "admin" =
+            user.role === "admin" || user.role === "department_staff"
+              ? "admin"
+              : "citizen";
+          setUserRole(role);
+          setAuthErrorMsg("");
+          setCurrentPage(role === "admin" ? "department" : "portal");
+        } else {
+          removeAuthToken();
+          setAuthErrorMsg("Could not complete Google Sign-In. Please try again.");
+          setCurrentPage("login");
+        }
+      });
+      return () => {
+        mounted = false;
+      };
+    }
+
     const token = getAuthToken();
     if (!token) return;
     let mounted = true;
@@ -166,7 +223,7 @@ function App() {
     return () => {
       mounted = false;
     };
-  }, [syncUserSession]);
+  }, [isGoogleRedirect, refreshComplaints, syncUserSession]);
 
   useEffect(() => {
     window.scrollTo({
@@ -215,20 +272,38 @@ function App() {
       );
     }
 
+    if (googleSigningIn) {
+      return (
+        <div className="page-wrap">
+          <main className="main-content login-shell">
+            <div className="card login-card" style={{ textAlign: "center" }}>
+              <h1>Signing in with Google…</h1>
+              <p className="login-sub" style={{ marginBottom: 0 }}>
+                Verifying your account with NagrikConnect.
+              </p>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
     if (currentPage === "login") {
       return (
         <Login
           preFilledEmail={preFilledEmail}
           successMessage={authSuccessMsg}
+          initialError={authErrorMsg}
           onLogin={(role) => {
             syncUserSession();
             void refreshComplaints();
             setUserRole(role);
             setAuthSuccessMsg("");
+            setAuthErrorMsg("");
             setCurrentPage(role === "admin" ? "department" : "portal");
           }}
           onGoToRegister={() => {
             setAuthSuccessMsg("");
+            setAuthErrorMsg("");
             setCurrentPage("register");
           }}
         />

@@ -10,9 +10,10 @@ import complaintRoutes from "./routes/complaintRoutes";
 import workerRoutes from "./routes/workerRoutes";
 import analyticsRoutes from "./routes/analyticsRoutes";
 import civicRoutes from "./routes/civicRoutes";
+import { prisma } from "./config/prisma";
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 3001;
 const uploadDir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || "./uploads");
 
 // Middlewares
@@ -25,8 +26,25 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve uploaded static files
+// Serve uploaded static files (disk first, fallback to Supabase Attachment bytes)
 app.use("/uploads", express.static(uploadDir));
+app.get("/uploads/:filename", async (req: Request, res: Response) => {
+  try {
+    const attachment = await prisma.attachment.findFirst({
+      where: { filename: req.params.filename },
+    });
+    if (attachment?.data) {
+      res.setHeader("Content-Type", attachment.mimeType || "application/octet-stream");
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.send(Buffer.from(attachment.data));
+      return;
+    }
+    res.status(404).json({ error: "Uploaded file not found." });
+  } catch (error) {
+    console.error("Fallback /uploads error:", error);
+    res.status(500).json({ error: "Failed to retrieve file." });
+  }
+});
 
 // Health check endpoint
 app.get("/api/health", (_req: Request, res: Response) => {

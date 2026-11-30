@@ -3,12 +3,13 @@ import {
   createComplaint,
   getAllComplaints,
   getComplaintById,
+  getComplaintAttachment,
   updateComplaintStatus,
   assignComplaintWorker,
   addComplaintFeedback,
   deleteComplaint,
 } from "../controllers/complaintController";
-import { optionalAuth, requireAuth } from "../middlewares/auth";
+import { optionalAuth } from "../middlewares/auth";
 import { upload } from "../middlewares/upload";
 
 const router = Router();
@@ -18,6 +19,9 @@ router.post("/", optionalAuth, upload.array("files", 5), createComplaint);
 
 // List complaints (with query params: status, category, departmentId, wardId, search)
 router.get("/", optionalAuth, getAllComplaints);
+
+// Serve attachment image/media bytes stored in Supabase
+router.get("/attachments/:id", getComplaintAttachment);
 
 // Get single complaint by ID
 router.get("/:id", optionalAuth, getComplaintById);

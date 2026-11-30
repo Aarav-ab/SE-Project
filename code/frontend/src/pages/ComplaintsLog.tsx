@@ -2,6 +2,7 @@ import { useState } from "react";
 import ComplaintTimelineModal from "./ComplaintTimelineModal";
 import SettingsMenu, { useUserProfile } from "./SettingsMenu";
 import { useComplaint } from "../ComplaintContext";
+import { renderStarString } from "../api";
 
 type Filter = "All" | "In Progress" | "Resolved";
 
@@ -156,6 +157,8 @@ function ComplaintsLog({
       resolved: isResolved,
       assignedWorker: item.assignedWorker,
       assignedWorkerDetails: item.assignedWorkerDetails || null,
+      attachments: item.attachments || [],
+      feedback: item.feedback ?? null,
       timeline: item.timeline,
     };
   });
@@ -344,11 +347,22 @@ function ComplaintsLog({
 
                 <div className="cc-actions">
                   {complaint.resolved ? (
-                    <span className="small text-body">
-                      {complaint.id.endsWith("7812")
-                        ? "★★★★★ (Rated 5/5 Stars by Citizen)"
-                        : "🛡 Quality Audit Signed off by Zonal QC Inspector"}
-                    </span>
+                    complaint.feedback ? (
+                      <span className="small text-body" style={{ fontWeight: 600 }}>
+                        <span style={{ color: "#d97706", marginRight: 6 }}>
+                          {renderStarString(complaint.feedback.rating)}
+                        </span>
+                        Rated {complaint.feedback.rating}/5 Stars
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-amber btn-sm"
+                        onClick={() => setSelectedComplaintId(complaint.id)}
+                      >
+                        ★ Rate Resolution
+                      </button>
+                    )
                   ) : (
                     <span />
                   )}

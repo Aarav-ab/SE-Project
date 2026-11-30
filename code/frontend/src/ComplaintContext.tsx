@@ -12,8 +12,10 @@ import {
   submitGrievance,
   deleteComplaintApi,
   getCurrentUser,
+  type ApiAttachment,
   type ApiComplaint,
   type ApiCitizenSummary,
+  type ApiFeedback,
   type ApiTimelineEvent,
 } from "./api";
 
@@ -54,6 +56,8 @@ export type SubmittedComplaint = ComplaintData & {
   step?: number;
   progress?: string;
   resolved?: boolean;
+  attachments?: ApiAttachment[];
+  feedback?: ApiFeedback | null;
   timeline?: ApiTimelineEvent[];
 };
 
@@ -358,6 +362,8 @@ function mapApiToSubmitted(c: ApiComplaint): SubmittedComplaint {
     step,
     progress,
     resolved: isResolved,
+    attachments: c.attachments ?? [],
+    feedback: c.feedback ?? null,
     timeline: c.timeline,
   };
 }

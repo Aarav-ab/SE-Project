@@ -1,9 +1,14 @@
 import { useState, useEffect } from "react";
 import {
   fetchComplaintById,
+  type ApiAttachment,
   type ApiComplaint,
+  type ApiFeedback,
   type ApiTimelineEvent,
 } from "../api";
+import { useComplaint } from "../ComplaintContext";
+import AttachmentGallery from "./AttachmentGallery";
+import FeedbackSection from "./FeedbackSection";
 
 type ComplaintTimelineModalProps = {
   complaintId: string;
@@ -32,6 +37,8 @@ type ComplaintTimelineModalProps = {
     step?: number;
     progress?: string;
     resolved?: boolean;
+    attachments?: ApiAttachment[];
+    feedback?: ApiFeedback | null;
     timeline?: ApiTimelineEvent[];
   };
   onClose: () => void;
@@ -225,13 +232,19 @@ function ComplaintTimelineModal({
   complaintData,
   onClose,
 }: ComplaintTimelineModalProps) {
+  const { refreshComplaints } = useComplaint();
   const [serverComplaint, setServerComplaint] = useState<ApiComplaint | null>(null);
+  const [submittedFeedback, setSubmittedFeedback] = useState<ApiFeedback | null>(
+    null
+  );
 
   useEffect(() => {
     let mounted = true;
     const needsFetch =
       complaintId &&
       (!complaintData?.timeline ||
+        complaintData?.attachments === undefined ||
+        complaintData?.feedback === undefined ||
         (complaintData?.assignedWorker && !complaintData?.assignedWorkerDetails));
     if (needsFetch) {
       fetchComplaintById(complaintId).then((data) => {
@@ -243,7 +256,7 @@ function ComplaintTimelineModal({
     return () => {
       mounted = false;
     };
-  }, [complaintId, complaintData?.timeline, complaintData?.assignedWorker, complaintData?.assignedWorkerDetails]);
+  }, [complaintId, complaintData?.timeline, complaintData?.attachments, complaintData?.feedback, complaintData?.assignedWorker, complaintData?.assignedWorkerDetails]);
 
   // Fallback mock if complaintId matches demo data
   const mockFallback = timelineData[complaintId];
@@ -378,6 +391,17 @@ function ComplaintTimelineModal({
         department: category,
       }
     : null;
+
+  const attachments =
+    serverComplaint?.attachments && serverComplaint.attachments.length > 0
+      ? serverComplaint.attachments
+      : complaintData?.attachments || [];
+
+  const feedback =
+    submittedFeedback ||
+    serverComplaint?.feedback ||
+    complaintData?.feedback ||
+    null;
 
   const priority =
     serverComplaint?.priority ||
@@ -636,6 +660,37 @@ function ComplaintTimelineModal({
               </div>
             )}
           </div>
+
+          <div
+            style={{
+              marginTop: 14,
+              padding: 14,
+              borderRadius: 10,
+              background: "var(--blue-50)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            <div
+              className="small text-muted"
+              style={{ fontWeight: 700, marginBottom: 8, letterSpacing: "0.4px" }}
+            >
+              ATTACHED EVIDENCE ({attachments.length})
+            </div>
+            <AttachmentGallery attachments={attachments} />
+          </div>
+
+          {isResolved && (
+            <div style={{ marginTop: 14 }}>
+              <FeedbackSection
+                complaintId={complaintId}
+                existingFeedback={feedback}
+                onSubmitted={async (saved) => {
+                  setSubmittedFeedback(saved);
+                  await refreshComplaints();
+                }}
+              />
+            </div>
+          )}
         </div>
 
         <div className="timeline-history">

@@ -1,8 +1,52 @@
-import { Response } from "express";
+import { Request, Response } from "express";
+import crypto from "crypto";
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { OAuth2Client } from "google-auth-library";
 import { prisma } from "../config/prisma";
-import { generateToken, AuthRequest } from "../middlewares/auth";
+import { generateToken, getJwtSecret, AuthRequest } from "../middlewares/auth";
 import { invalidateAllOperationalCaches } from "../config/cache";
+
+function getFrontendUrl(): string {
+  const raw = (
+    process.env.FRONTEND_URL ||
+    process.env.CORS_ORIGIN ||
+    "http://localhost:5173"
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  let withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const parsed = new URL(withProtocol);
+    if (!parsed.hostname.includes(".") && parsed.hostname !== "localhost") {
+      parsed.hostname = `${parsed.hostname}.onrender.com`;
+      withProtocol = parsed.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    // ignore URL parse error and keep normalized string
+  }
+  return withProtocol;
+}
+
+function getGoogleCallbackUrl(): string | undefined {
+  if (process.env.GOOGLE_CALLBACK_URL) {
+    return process.env.GOOGLE_CALLBACK_URL.trim();
+  }
+  if (process.env.RENDER_EXTERNAL_URL) {
+    return `${process.env.RENDER_EXTERNAL_URL.replace(/\/+$/, "")}/api/auth/google/callback`;
+  }
+  return undefined;
+}
+
+function getGoogleOAuthClient(): OAuth2Client | null {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const callbackUrl = getGoogleCallbackUrl();
+  if (!clientId || !clientSecret || !callbackUrl) {
+    return null;
+  }
+  return new OAuth2Client(clientId, clientSecret, callbackUrl);
+}
 
 function normalizePhone(raw: unknown): string {
   return String(raw ?? "").trim();
@@ -154,6 +198,13 @@ export async function login(req: AuthRequest, res: Response) {
       return;
     }
 
+    if (!user.passwordHash) {
+      res.status(401).json({
+        error: "This account uses Google Sign-In. Please click 'Continue with Google' to sign in.",
+      });
+      return;
+    }
+
     const isValidPassword = await bcrypt.compare(password, user.passwordHash);
     if (!isValidPassword) {
       res.status(401).json({ error: "Invalid email or password." });
@@ -219,6 +270,7 @@ export async function getMe(req: AuthRequest, res: Response) {
         city: true,
         state: true,
         pincode: true,
+        avatarUrl: true,
         createdAt: true,
       },
     });
@@ -362,6 +414,13 @@ export async function changePassword(req: AuthRequest, res: Response) {
       return;
     }
 
+    if (!user.passwordHash) {
+      res.status(400).json({
+        error: "This account uses Google Sign-In and does not have a local password.",
+      });
+      return;
+    }
+
     const isMatch = await bcrypt.compare(oldPassword, user.passwordHash);
     if (!isMatch) {
       res.status(400).json({ error: "Current password does not match. Please verify your old password." });
@@ -414,8 +473,8 @@ export async function verifyPassword(req: AuthRequest, res: Response) {
       where: userId ? { id: userId } : { email: userEmail },
     });
 
-    if (!user) {
-      res.status(404).json({ error: "User not found.", valid: false });
+    if (!user || !user.passwordHash) {
+      res.status(user ? 200 : 404).json({ valid: false });
       return;
     }
 
@@ -424,5 +483,159 @@ export async function verifyPassword(req: AuthRequest, res: Response) {
   } catch (error) {
     console.error("verifyPassword error:", error);
     res.status(500).json({ valid: false, error: "Verification failed." });
+  }
+}
+
+export async function googleAuthStart(req: Request, res: Response) {
+  const frontendUrl = getFrontendUrl();
+  const oauthClient = getGoogleOAuthClient();
+
+  if (!oauthClient) {
+    res.redirect(
+      `${frontendUrl}/?authError=${encodeURIComponent(
+        "Google Sign-In is not configured on the server."
+      )}`
+    );
+    return;
+  }
+
+  const requestedRole = req.query.role === "admin" ? "admin" : "citizen";
+  const state = jwt.sign(
+    { role: requestedRole, nonce: crypto.randomUUID() },
+    getJwtSecret(),
+    { expiresIn: "10m" }
+  );
+
+  const authorizeUrl = oauthClient.generateAuthUrl({
+    access_type: "online",
+    scope: ["openid", "email", "profile"],
+    prompt: "select_account",
+    state,
+  });
+
+  res.redirect(authorizeUrl);
+}
+
+export async function googleAuthCallback(req: Request, res: Response) {
+  const frontendUrl = getFrontendUrl();
+  const redirectWithError = (message: string) => {
+    res.redirect(`${frontendUrl}/?authError=${encodeURIComponent(message)}`);
+  };
+
+  try {
+    if (req.query.error) {
+      redirectWithError("Google sign-in was cancelled or denied.");
+      return;
+    }
+
+    const code = typeof req.query.code === "string" ? req.query.code : "";
+    const state = typeof req.query.state === "string" ? req.query.state : "";
+
+    if (!code || !state) {
+      redirectWithError("Invalid Google OAuth callback parameters.");
+      return;
+    }
+
+    let requestedRole: "citizen" | "admin" = "citizen";
+    try {
+      const decodedState = jwt.verify(state, getJwtSecret()) as { role?: string };
+      requestedRole = decodedState.role === "admin" ? "admin" : "citizen";
+    } catch {
+      redirectWithError("Google sign-in session expired. Please try again.");
+      return;
+    }
+
+    const oauthClient = getGoogleOAuthClient();
+    if (!oauthClient) {
+      redirectWithError("Google Sign-In is not configured on the server.");
+      return;
+    }
+
+    const { tokens } = await oauthClient.getToken(code);
+    if (!tokens.id_token) {
+      redirectWithError("Google did not return an identity token.");
+      return;
+    }
+
+    const ticket = await oauthClient.verifyIdToken({
+      idToken: tokens.id_token,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const payload = ticket.getPayload();
+
+    if (!payload?.email || payload.email_verified === false) {
+      redirectWithError("Google account does not have a verified email address.");
+      return;
+    }
+
+    const cleanEmail = payload.email.trim().toLowerCase();
+    const googleId = payload.sub;
+    const displayName = (payload.name || cleanEmail.split("@")[0]).trim();
+    const avatarUrl = payload.picture || null;
+
+    let user = await prisma.user.findFirst({
+      where: {
+        OR: [{ googleId }, { email: cleanEmail }],
+      },
+    });
+
+    if (user) {
+      if (
+        requestedRole === "admin" &&
+        user.role !== "admin" &&
+        user.role !== "department_staff"
+      ) {
+        redirectWithError(
+          `Access denied. This account (${cleanEmail}) has role '${user.role}', not Admin / Officer.`
+        );
+        return;
+      }
+      if (requestedRole === "citizen" && user.role !== "citizen") {
+        redirectWithError(
+          `Access denied. This account (${cleanEmail}) has role '${user.role}'. Please select Admin / Officer to sign in.`
+        );
+        return;
+      }
+
+      if (!user.googleId || (avatarUrl && !user.avatarUrl)) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            googleId: user.googleId || googleId,
+            avatarUrl: user.avatarUrl || avatarUrl,
+          },
+        });
+      }
+    } else {
+      if (requestedRole === "admin") {
+        redirectWithError(
+          `No Admin / Officer account is registered for ${cleanEmail}.`
+        );
+        return;
+      }
+
+      user = await prisma.user.create({
+        data: {
+          email: cleanEmail,
+          googleId,
+          avatarUrl,
+          name: displayName,
+          role: "citizen",
+          passwordHash: null,
+        },
+      });
+    }
+
+    const token = generateToken({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+    });
+
+    res.redirect(`${frontendUrl}/?googleToken=${encodeURIComponent(token)}`);
+  } catch (error) {
+    console.error("Google OAuth callback error:", error);
+    redirectWithError("Google authentication failed. Please try again.");
   }
 }

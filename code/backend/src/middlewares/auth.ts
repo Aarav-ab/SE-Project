@@ -12,7 +12,9 @@ export interface AuthRequest extends Request {
   user?: AuthUser;
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || "nagrikconnect-fallback-secret-2026";
+export function getJwtSecret(): string {
+  return process.env.JWT_SECRET || "nagrikconnect-fallback-secret-2026";
+}
 
 export function generateToken(user: AuthUser): string {
   return jwt.sign(
@@ -22,7 +24,7 @@ export function generateToken(user: AuthUser): string {
       role: user.role,
       name: user.name,
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: "7d" }
   );
 }
@@ -35,7 +37,7 @@ export function optionalAuth(req: AuthRequest, res: Response, next: NextFunction
 
   const token = authHeader.split(" ")[1];
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as AuthUser;
+    const decoded = jwt.verify(token, getJwtSecret()) as AuthUser;
     req.user = decoded;
   } catch (err) {
     // Invalid token, proceed as unauthenticated
@@ -52,7 +54,7 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
 
   const token = authHeader.split(" ")[1];
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as AuthUser;
+    const decoded = jwt.verify(token, getJwtSecret()) as AuthUser;
     req.user = decoded;
     next();
   } catch (err) {
